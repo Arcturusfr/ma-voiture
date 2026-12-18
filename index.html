@@ -286,6 +286,12 @@
       gap: 8px;
       margin-bottom: 6px;
     }
+    .deadline-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-top: 8px;
+    }
     .badge {
       display: inline-flex;
       align-items: center;
@@ -377,6 +383,47 @@
     }
     .search-box input:focus { border-color: var(--primary); }
 
+    /* Parts / Products Chips */
+    .parts-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .part-chip {
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s;
+    }
+    .part-chip.selected {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      font-weight: 600;
+    }
+    .event-parts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 2px;
+    }
+    .part-tag {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: #334155;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 6px;
+    }
+
     /* Event Cards */
     .event-list {
       display: flex;
@@ -425,7 +472,7 @@
     .modal-backdrop.open { display: flex; }
     .modal {
       width: 100%;
-      max-width: 540px;
+      max-width: 560px;
       max-height: 90dvh;
       overflow-y: auto;
       background: var(--surface);
@@ -471,7 +518,7 @@
       color: var(--text);
       background: #fff;
     }
-    .field textarea { min-height: 78px; resize: vertical; }
+    .field textarea { min-height: 70px; resize: vertical; }
     .modal-footer {
       display: flex;
       justify-content: flex-end;
@@ -843,8 +890,18 @@
         <input type="text" id="evtProvider" placeholder="Ex: Garage Central" />
       </div>
       <div class="field">
+        <label>Produits / Pièces utilisés (cliquer pour sélectionner)</label>
+        <div class="parts-grid" id="evtPartsGrid"></div>
+      </div>
+      <div class="field">
         <label>Détails / Notes</label>
-        <textarea id="evtNotes" placeholder="Pièces remplacées, observations..."></textarea>
+        <textarea id="evtNotes" placeholder="Observations, références de factures..."></textarea>
+      </div>
+      <div class="field">
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:500; color:var(--text);">
+          <input type="checkbox" id="evtUpdateDeadlines" checked style="width:auto;" />
+          Mettre à jour automatiquement les échéances liées à ce type d'intervention
+        </label>
       </div>
     </div>
     <div class="modal-footer">
@@ -858,9 +915,10 @@
 <div class="modal-backdrop" id="modalFuel">
   <div class="modal">
     <div class="modal-header">
-      <h3>Ajouter un plein</h3>
+      <h3 id="fuelModalTitle">Ajouter un plein</h3>
       <button class="close-btn" data-close="modalFuel">✕</button>
     </div>
+    <input type="hidden" id="fuelId" />
     <div class="form-grid">
       <div class="form-grid cols-2">
         <div class="field">
@@ -897,13 +955,26 @@
 <div class="modal-backdrop" id="modalDeadline">
   <div class="modal">
     <div class="modal-header">
-      <h3>Nouvelle échéance</h3>
+      <h3 id="deadlineModalTitle">Nouvelle échéance</h3>
       <button class="close-btn" data-close="modalDeadline">✕</button>
     </div>
+    <input type="hidden" id="dlId" />
     <div class="form-grid">
       <div class="field">
         <label>Titre</label>
         <input type="text" id="dlTitle" placeholder="Ex: Contrôle technique" />
+      </div>
+      <div class="field">
+        <label>Règle : type d'intervention qui réinitialise cette échéance</label>
+        <select id="dlEventType">
+          <option value="">Aucune (manuel uniquement)</option>
+          <option value="revision">Révision</option>
+          <option value="controle_technique">Contrôle technique</option>
+          <option value="reparation">Réparation</option>
+          <option value="pneus">Pneus</option>
+          <option value="lavage">Lavage</option>
+          <option value="autre">Autre</option>
+        </select>
       </div>
       <div class="form-grid cols-2">
         <div class="field">
@@ -923,6 +994,16 @@
         <div class="field">
           <label>Intervalle (km, optionnel)</label>
           <input type="number" id="dlKmInterval" min="0" placeholder="Ex: 15000" />
+        </div>
+      </div>
+      <div class="form-grid cols-2">
+        <div class="field">
+          <label>Alerte jours avant</label>
+          <input type="number" id="dlWarnDays" min="0" value="45" />
+        </div>
+        <div class="field">
+          <label>Alerte km avant (optionnel)</label>
+          <input type="number" id="dlWarnKm" min="0" placeholder="Ex: 1500" />
         </div>
       </div>
     </div>
@@ -980,6 +1061,26 @@
     autre: 'Autre'
   };
 
+  const PARTS_CATALOG = [
+    'Huile moteur',
+    'Filtre à huile',
+    'Filtre à air',
+    'Filtre habitacle',
+    'Filtre à carburant',
+    'Liquide lave-glace',
+    'Liquide de frein',
+    'Liquide de refroidissement',
+    'Courroie de distribution',
+    'Courroie d\'accessoire',
+    'Bougies',
+    'Plaquettes de frein',
+    'Disques de frein',
+    'Essuie-glaces',
+    'Batterie',
+    'Pneus',
+    'Ampoules'
+  ];
+
   function defaultState() {
     return {
       activeVehicleId: 'v1',
@@ -1008,7 +1109,8 @@
               km: 64200,
               cost: 320,
               provider: 'Garage habituel',
-              notes: 'Huile, filtre à huile et filtre habitacle'
+              parts: ['Huile moteur', 'Filtre à huile', 'Filtre habitacle'],
+              notes: 'RAS sur les plaquettes'
             },
             {
               id: 'evt-2',
@@ -1018,6 +1120,7 @@
               km: 65100,
               cost: 12,
               provider: 'Station haute pression',
+              parts: [],
               notes: 'Carrosserie + jantes'
             }
           ],
@@ -1025,18 +1128,24 @@
             {
               id: 'dl-1',
               title: 'Contrôle technique',
+              eventType: 'controle_technique',
               lastDate: '2025-05-10',
               lastKm: 56000,
               months: 24,
-              kmInterval: null
+              kmInterval: null,
+              warnDays: 60,
+              warnKm: null
             },
             {
               id: 'dl-2',
               title: 'Révision & vidange',
+              eventType: 'revision',
               lastDate: '2026-10-15',
               lastKm: 64200,
               months: 12,
-              kmInterval: 15000
+              kmInterval: 15000,
+              warnDays: 30,
+              warnKm: 1500
             }
           ],
           fuel: []
@@ -1047,6 +1156,7 @@
 
   let state = loadState();
   let currentFilter = 'all';
+  let selectedParts = [];
   let swRegistration = null;
   let waitingWorker = null;
 
@@ -1093,6 +1203,26 @@
 
   function openModal(id) { document.getElementById(id).classList.add('open'); }
   function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+  // Parts chips renderer
+  function renderPartsSelector() {
+    const grid = document.getElementById('evtPartsGrid');
+    grid.innerHTML = PARTS_CATALOG.map(p =>
+      `<button type="button" class="part-chip ${selectedParts.includes(p) ? 'selected' : ''}" data-part="${p.replace(/"/g, '&quot;')}">${p}</button>`
+    ).join('');
+    grid.querySelectorAll('.part-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const part = btn.dataset.part;
+        if (selectedParts.includes(part)) {
+          selectedParts = selectedParts.filter(x => x !== part);
+          btn.classList.remove('selected');
+        } else {
+          selectedParts.push(part);
+          btn.classList.add('selected');
+        }
+      });
+    });
+  }
 
   // Navigation
   document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -1183,6 +1313,7 @@
       const now = new Date();
       dlEl.innerHTML = v.deadlines.map(dl => {
         let pctTime = 0, nextDateStr = '—', status = 'ok', badgeTxt = 'OK';
+        const warnDays = dl.warnDays != null ? Number(dl.warnDays) : 45;
         if (dl.lastDate && dl.months) {
           const start = new Date(dl.lastDate);
           const due = new Date(start);
@@ -1191,19 +1322,21 @@
           pctTime = Math.max(0, Math.min(100, ((now - start) / (due - start)) * 100));
           const daysLeft = Math.ceil((due - now) / 86400000);
           if (daysLeft < 0) { status = 'danger'; badgeTxt = 'Dépassée'; }
-          else if (daysLeft <= 45) { status = 'warn'; badgeTxt = `${daysLeft} j restants`; }
+          else if (daysLeft <= warnDays) { status = 'warn'; badgeTxt = `${daysLeft} j restants`; }
           else badgeTxt = `${daysLeft} j`;
         }
         let kmInfo = '';
         if (dl.kmInterval && dl.lastKm != null) {
           const dueKm = Number(dl.lastKm) + Number(dl.kmInterval);
           const left = dueKm - Number(v.km || 0);
+          const warnKm = dl.warnKm != null ? Number(dl.warnKm) : 1500;
           kmInfo = ` • ${dueKm.toLocaleString('fr-FR')} km (${left >= 0 ? left.toLocaleString('fr-FR') + ' km rest.' : 'dépassé'})`;
           const pctKm = Math.max(0, Math.min(100, ((Number(v.km || 0) - Number(dl.lastKm)) / Number(dl.kmInterval)) * 100));
-          if (pctKm >= 100) { status = 'danger'; badgeTxt = 'Dépassée'; }
-          else if (pctKm >= 85 && status === 'ok') status = 'warn';
+          if (left < 0) { status = 'danger'; badgeTxt = 'Dépassée'; }
+          else if (left <= warnKm && status === 'ok') status = 'warn';
           pctTime = Math.max(pctTime, pctKm);
         }
+        const ruleTxt = dl.eventType ? ` • Auto sur « ${TYPE_LABELS[dl.eventType] || dl.eventType} »` : '';
         return `
           <div class="deadline-item">
             <div class="deadline-top">
@@ -1211,7 +1344,11 @@
               <span class="badge badge-${status}">${badgeTxt}</span>
             </div>
             <div class="progress progress-${status}"><span style="width:${Math.round(pctTime)}%"></span></div>
-            <div class="deadline-meta">Échéance : ${fmtDate(nextDateStr)}${kmInfo}</div>
+            <div class="deadline-meta">Échéance : ${fmtDate(nextDateStr)}${kmInfo}${ruleTxt}</div>
+            <div class="deadline-actions">
+              <button class="btn btn-sm" onclick="editDeadline('${dl.id}')">Modifier</button>
+              <button class="btn btn-sm btn-danger" onclick="deleteDeadline('${dl.id}')">Supprimer</button>
+            </div>
           </div>`;
       }).join('');
     }
@@ -1239,7 +1376,11 @@
     const q = (document.getElementById('journalSearch').value || '').toLowerCase().trim();
     const items = [...(v.events || [])]
       .filter(e => currentFilter === 'all' || e.type === currentFilter)
-      .filter(e => !q || `${e.title} ${e.provider || ''} ${e.notes || ''} ${TYPE_LABELS[e.type] || ''}`.toLowerCase().includes(q))
+      .filter(e => {
+        if (!q) return true;
+        const partsStr = (e.parts || []).join(' ');
+        return `${e.title} ${e.provider || ''} ${e.notes || ''} ${partsStr} ${TYPE_LABELS[e.type] || ''}`.toLowerCase().includes(q);
+      })
       .sort((a, b) => b.date.localeCompare(a.date));
 
     const el = document.getElementById('journalList');
@@ -1261,6 +1402,7 @@
           <span>🛣️ ${Number(e.km || 0).toLocaleString('fr-FR')} km</span>
           ${e.provider ? `<span>🏢 ${e.provider}</span>` : ''}
         </div>
+        ${(e.parts && e.parts.length) ? `<div class="event-parts">${e.parts.map(p => `<span class="part-tag">${p}</span>`).join('')}</div>` : ''}
         ${e.notes ? `<div class="event-notes">${e.notes}</div>` : ''}
         <div class="event-actions">
           <button class="btn btn-sm" onclick="editEvent('${e.id}')">Modifier</button>
@@ -1294,7 +1436,10 @@
         <td>${fmtEuro(f.cost)}</td>
         <td>${f.liters > 0 ? (f.cost / f.liters).toFixed(3) + ' €' : '—'}</td>
         <td>${stats.ratiosMap[f.id] || '—'}</td>
-        <td><button class="btn btn-sm btn-danger" onclick="deleteFuel('${f.id}')">✕</button></td>
+        <td style="display:flex; gap:6px;">
+          <button class="btn btn-sm" onclick="editFuel('${f.id}')">Modifier</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteFuel('${f.id}')">✕</button>
+        </td>
       </tr>`).join('');
   }
 
@@ -1326,7 +1471,7 @@
     renderSettings();
   }
 
-  // Actions
+  // Actions Vehicles
   window.switchVehicle = (id) => {
     state.activeVehicleId = id;
     saveState();
@@ -1342,6 +1487,7 @@
     showToast('Véhicule supprimé');
   };
 
+  // Actions Events
   window.editEvent = (id) => {
     const v = getActiveVehicle();
     const e = v.events.find(x => x.id === id);
@@ -1355,6 +1501,9 @@
     document.getElementById('evtCost').value = e.cost;
     document.getElementById('evtProvider').value = e.provider || '';
     document.getElementById('evtNotes').value = e.notes || '';
+    document.getElementById('evtUpdateDeadlines').checked = false;
+    selectedParts = Array.isArray(e.parts) ? [...e.parts] : [];
+    renderPartsSelector();
     openModal('modalEvent');
   };
 
@@ -1365,13 +1514,6 @@
     saveState();
     renderAll();
     showToast('Opération supprimée');
-  };
-
-  window.deleteFuel = (id) => {
-    const v = getActiveVehicle();
-    v.fuel = v.fuel.filter(x => x.id !== id);
-    saveState();
-    renderAll();
   };
 
   function openNewEvent(presetType = 'revision', presetTitle = '') {
@@ -1385,6 +1527,9 @@
     document.getElementById('evtCost').value = '';
     document.getElementById('evtProvider').value = '';
     document.getElementById('evtNotes').value = '';
+    document.getElementById('evtUpdateDeadlines').checked = true;
+    selectedParts = [];
+    renderPartsSelector();
     openModal('modalEvent');
   }
 
@@ -1404,6 +1549,7 @@
       km: Number(document.getElementById('evtKm').value || 0),
       cost: Number(document.getElementById('evtCost').value || 0),
       provider: document.getElementById('evtProvider').value.trim(),
+      parts: [...selectedParts],
       notes: document.getElementById('evtNotes').value.trim()
     };
     if (id) {
@@ -1412,10 +1558,152 @@
       v.events.push(item);
     }
     if (item.km > Number(v.km || 0)) v.km = item.km;
+
+    // Mise à jour automatique des échéances liées au type d'intervention
+    let updatedCount = 0;
+    if (document.getElementById('evtUpdateDeadlines').checked && Array.isArray(v.deadlines)) {
+      v.deadlines.forEach(dl => {
+        if (dl.eventType && dl.eventType === item.type) {
+          if (!dl.lastDate || item.date >= dl.lastDate) {
+            dl.lastDate = item.date;
+            dl.lastKm = item.km;
+            updatedCount++;
+          }
+        }
+      });
+    }
+
     saveState();
     closeModal('modalEvent');
     renderAll();
-    showToast('Opération enregistrée');
+    showToast(updatedCount > 0 ? `Opération enregistrée (+${updatedCount} échéance(s) maj)` : 'Opération enregistrée');
+  });
+
+  // Actions Fuel (Create / Edit / Delete)
+  window.editFuel = (id) => {
+    const v = getActiveVehicle();
+    const f = (v.fuel || []).find(x => x.id === id);
+    if (!f) return;
+    document.getElementById('fuelModalTitle').textContent = 'Modifier un plein';
+    document.getElementById('fuelId').value = f.id;
+    document.getElementById('fuelDate').value = f.date;
+    document.getElementById('fuelKm').value = f.km;
+    document.getElementById('fuelLiters').value = f.liters;
+    document.getElementById('fuelCost').value = f.cost;
+    document.getElementById('fuelFull').checked = !!f.full;
+    openModal('modalFuel');
+  };
+
+  window.deleteFuel = (id) => {
+    if (!confirm('Supprimer ce plein ?')) return;
+    const v = getActiveVehicle();
+    v.fuel = v.fuel.filter(x => x.id !== id);
+    saveState();
+    renderAll();
+    showToast('Plein supprimé');
+  };
+
+  document.getElementById('btnNewFuel').addEventListener('click', () => {
+    const v = getActiveVehicle();
+    document.getElementById('fuelModalTitle').textContent = 'Ajouter un plein';
+    document.getElementById('fuelId').value = '';
+    document.getElementById('fuelDate').value = todayStr();
+    document.getElementById('fuelKm').value = v.km || 0;
+    document.getElementById('fuelLiters').value = '';
+    document.getElementById('fuelCost').value = '';
+    document.getElementById('fuelFull').checked = true;
+    openModal('modalFuel');
+  });
+
+  document.getElementById('btnSaveFuel').addEventListener('click', () => {
+    const v = getActiveVehicle();
+    const id = document.getElementById('fuelId').value;
+    const f = {
+      id: id || `fuel-${Date.now()}`,
+      date: document.getElementById('fuelDate').value || todayStr(),
+      km: Number(document.getElementById('fuelKm').value || 0),
+      liters: Number(document.getElementById('fuelLiters').value || 0),
+      cost: Number(document.getElementById('fuelCost').value || 0),
+      full: document.getElementById('fuelFull').checked
+    };
+    if (!v.fuel) v.fuel = [];
+    if (id) {
+      v.fuel = v.fuel.map(x => x.id === id ? f : x);
+    } else {
+      v.fuel.push(f);
+    }
+    if (f.km > Number(v.km || 0)) v.km = f.km;
+    saveState();
+    closeModal('modalFuel');
+    renderAll();
+    showToast(id ? 'Plein modifié' : 'Plein enregistré');
+  });
+
+  // Actions Deadlines (Create / Edit / Delete + Rules)
+  window.editDeadline = (id) => {
+    const v = getActiveVehicle();
+    const dl = (v.deadlines || []).find(x => x.id === id);
+    if (!dl) return;
+    document.getElementById('deadlineModalTitle').textContent = 'Modifier l\'échéance';
+    document.getElementById('dlId').value = dl.id;
+    document.getElementById('dlTitle').value = dl.title || '';
+    document.getElementById('dlEventType').value = dl.eventType || '';
+    document.getElementById('dlLastDate').value = dl.lastDate || '';
+    document.getElementById('dlLastKm').value = dl.lastKm != null ? dl.lastKm : '';
+    document.getElementById('dlMonths').value = dl.months || '';
+    document.getElementById('dlKmInterval').value = dl.kmInterval || '';
+    document.getElementById('dlWarnDays').value = dl.warnDays != null ? dl.warnDays : 45;
+    document.getElementById('dlWarnKm').value = dl.warnKm != null ? dl.warnKm : '';
+    openModal('modalDeadline');
+  };
+
+  window.deleteDeadline = (id) => {
+    if (!confirm('Supprimer cette échéance ?')) return;
+    const v = getActiveVehicle();
+    v.deadlines = (v.deadlines || []).filter(x => x.id !== id);
+    saveState();
+    renderAll();
+    showToast('Échéance supprimée');
+  };
+
+  document.getElementById('btnAddDeadline').addEventListener('click', () => {
+    document.getElementById('deadlineModalTitle').textContent = 'Nouvelle échéance';
+    document.getElementById('dlId').value = '';
+    document.getElementById('dlTitle').value = '';
+    document.getElementById('dlEventType').value = '';
+    document.getElementById('dlLastDate').value = todayStr();
+    document.getElementById('dlLastKm').value = getActiveVehicle().km || 0;
+    document.getElementById('dlMonths').value = 12;
+    document.getElementById('dlKmInterval').value = '';
+    document.getElementById('dlWarnDays').value = 45;
+    document.getElementById('dlWarnKm').value = 1500;
+    openModal('modalDeadline');
+  });
+
+  document.getElementById('btnSaveDeadline').addEventListener('click', () => {
+    const v = getActiveVehicle();
+    if (!v.deadlines) v.deadlines = [];
+    const id = document.getElementById('dlId').value;
+    const dl = {
+      id: id || `dl-${Date.now()}`,
+      title: document.getElementById('dlTitle').value.trim() || 'Échéance',
+      eventType: document.getElementById('dlEventType').value || null,
+      lastDate: document.getElementById('dlLastDate').value,
+      lastKm: Number(document.getElementById('dlLastKm').value || 0),
+      months: Number(document.getElementById('dlMonths').value || 0) || null,
+      kmInterval: Number(document.getElementById('dlKmInterval').value || 0) || null,
+      warnDays: document.getElementById('dlWarnDays').value !== '' ? Number(document.getElementById('dlWarnDays').value) : 45,
+      warnKm: document.getElementById('dlWarnKm').value !== '' ? Number(document.getElementById('dlWarnKm').value) : null
+    };
+    if (id) {
+      v.deadlines = v.deadlines.map(x => x.id === id ? dl : x);
+    } else {
+      v.deadlines.push(dl);
+    }
+    saveState();
+    closeModal('modalDeadline');
+    renderAll();
+    showToast(id ? 'Échéance modifiée' : 'Échéance ajoutée');
   });
 
   // Update KM
@@ -1460,61 +1748,6 @@
     closeModal('modalRefs');
     renderAll();
     showToast('Références sauvegardées');
-  });
-
-  // Fuel Modal
-  document.getElementById('btnNewFuel').addEventListener('click', () => {
-    const v = getActiveVehicle();
-    document.getElementById('fuelDate').value = todayStr();
-    document.getElementById('fuelKm').value = v.km || 0;
-    document.getElementById('fuelLiters').value = '';
-    document.getElementById('fuelCost').value = '';
-    document.getElementById('fuelFull').checked = true;
-    openModal('modalFuel');
-  });
-  document.getElementById('btnSaveFuel').addEventListener('click', () => {
-    const v = getActiveVehicle();
-    const f = {
-      id: `fuel-${Date.now()}`,
-      date: document.getElementById('fuelDate').value || todayStr(),
-      km: Number(document.getElementById('fuelKm').value || 0),
-      liters: Number(document.getElementById('fuelLiters').value || 0),
-      cost: Number(document.getElementById('fuelCost').value || 0),
-      full: document.getElementById('fuelFull').checked
-    };
-    if (!v.fuel) v.fuel = [];
-    v.fuel.push(f);
-    if (f.km > Number(v.km || 0)) v.km = f.km;
-    saveState();
-    closeModal('modalFuel');
-    renderAll();
-    showToast('Plein enregistré');
-  });
-
-  // Deadline Modal
-  document.getElementById('btnAddDeadline').addEventListener('click', () => {
-    document.getElementById('dlTitle').value = '';
-    document.getElementById('dlLastDate').value = todayStr();
-    document.getElementById('dlLastKm').value = getActiveVehicle().km || 0;
-    document.getElementById('dlMonths').value = 12;
-    document.getElementById('dlKmInterval').value = '';
-    openModal('modalDeadline');
-  });
-  document.getElementById('btnSaveDeadline').addEventListener('click', () => {
-    const v = getActiveVehicle();
-    if (!v.deadlines) v.deadlines = [];
-    v.deadlines.push({
-      id: `dl-${Date.now()}`,
-      title: document.getElementById('dlTitle').value.trim() || 'Échéance',
-      lastDate: document.getElementById('dlLastDate').value,
-      lastKm: Number(document.getElementById('dlLastKm').value || 0),
-      months: Number(document.getElementById('dlMonths').value || 0) || null,
-      kmInterval: Number(document.getElementById('dlKmInterval').value || 0) || null
-    });
-    saveState();
-    closeModal('modalDeadline');
-    renderAll();
-    showToast('Échéance ajoutée');
   });
 
   // Vehicle Modal
